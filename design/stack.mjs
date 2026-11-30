@@ -130,6 +130,32 @@ export const hrefs = {
 };
 for (const s of stack) if (!hrefs[s.id]) throw new Error(`no href for ${s.id}`);
 
+// Round 14 cleanup (2026-11-30): the vote picked the sunflower, the comments said "too many useless tools,
+// not split by area". My recommendation per item, the user decides on the review page:
+// drop = gone from the profile, legacy = kept but shown apart as "earlier", anything else stays.
+// The user's own words: IntelliJ "больше не использую"; EJS, MySQL, Pterodactyl, Firebase are old (2026-11-27).
+export const fate = {
+  // file formats: every developer reads and writes them, a reader learns nothing from seeing them listed
+  json: 'drop', yaml: 'drop', toml: 'drop', csv: 'drop', env: 'drop', markdown: 'drop', xml: 'drop', properties: 'drop', svg: 'drop', diff: 'drop',
+  // everyday apps, not development
+  gdrive: 'drop', drawio: 'drop', notion: 'drop', obs: 'drop', davinci: 'drop', ytdlp: 'drop', aseprite: 'drop',
+  drizzle: 'drop', // the user's score 2
+  intellij: 'legacy', ejs: 'legacy', mysql: 'legacy', pterodactyl: 'legacy', firebase: 'legacy',
+  sublime: 'legacy', batch: 'legacy', unity: 'legacy', slint: 'legacy', avalonia: 'legacy',
+};
+export const why = {
+  json: 'формат файлов, его знает любой разработчик', yaml: 'формат файлов', toml: 'формат файлов', csv: 'формат файлов',
+  env: 'файл настроек, не навык', markdown: 'формат текста, есть у всех', xml: 'формат файлов', properties: 'формат файлов',
+  svg: 'формат картинок', diff: 'формат/утилита, есть у всех', gdrive: 'облако для файлов, не разработка',
+  drawio: 'рисовалка схем, не разработка', notion: 'заметки, не разработка', obs: 'запись экрана, не разработка',
+  davinci: 'монтаж видео, не разработка', ytdlp: 'качалка видео, мало говорит о навыках', aseprite: 'рисовалка пикселей, не разработка',
+  drizzle: 'твоя оценка 2', intellij: 'ты сказал, что больше не используешь', ejs: 'ты назвал старым', mysql: 'ты назвал старым',
+  pterodactyl: 'ты назвал старым', firebase: 'ты назвал старым', sublime: 'редактор, основной сейчас VS Code',
+  batch: '.bat-скрипты, давно вытеснены PowerShell', unity: 'твоя оценка 5', slint: 'твоя оценка 4, пробовал',
+  avalonia: 'твоя оценка 3, пробовал',
+};
+for (const id of Object.keys(fate)) if (!stack.some((s) => s.id === id) || !why[id]) throw new Error(`fate: bad id ${id}`);
+
 // Clickable cards under the stack, in two groups: how to reach me, and everything else.
 // Services link is kept as it is in README.md.
 export const links = [

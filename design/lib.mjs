@@ -4,8 +4,14 @@ import fs from 'node:fs';
 import opentype from 'opentype.js';
 import * as si from 'simple-icons';
 import * as si9 from 'si9';
-import { stack as fullStack, links as allLinks, tiers } from './stack.mjs';
+import { stack as fullStack, links as allLinks, tiers, fate as FATE_REC } from './stack.mjs';
 export { tiers, fullStack };
+// Round 14 cleanup: my recommendation (stack.mjs `fate`), overridden by the user's picks from the review page
+// (fate-picks.json, {id: 'keep' | 'legacy' | 'drop'}), the same way icon-picks.json overrides LOGOS.
+const FATE_FILE = new URL('./fate-picks.json', import.meta.url);
+export const FATE = { ...FATE_REC, ...(fs.existsSync(FATE_FILE) ? JSON.parse(fs.readFileSync(FATE_FILE, 'utf8')) : {}) };
+export const fateOf = (s) => FATE[s.id] ?? 'keep';
+export const isLegacy = (s) => fateOf(s) === 'legacy';
 // Optional links (the Site button) only with env SITE=1.
 export const links = allLinks.filter((l) => !l.optional || process.env.SITE === '1');
 
@@ -16,6 +22,7 @@ export const SETS = {
   all: () => true,
   modern: (s) => !OLD.has(s.id),
   top: (s) => !OLD.has(s.id) && (s.score == null || s.score >= 8),
+  clean: (s) => fateOf(s) !== 'drop', // round 14: without the dropped ones; legacy stays, shown apart
 };
 export const SET = process.env.SET ?? 'all';
 if (!SETS[SET]) throw new Error(`unknown SET=${SET}`);
@@ -282,6 +289,18 @@ export function linkCards(dir, st) {
   out(`variants/${dir}/link-sep.svg`, svg(sepW, h, line(sepW, h)));
   out(`variants/${dir}/link-sep-m.svg`, svg(10, m, line(10, m)));
 }
+// Link button styles (env LINKS in r5-sun.mjs): cards (round 8 tie 9/9 with icons), icons, small = small icon
+// squares, combined = contacts as small icon squares and the rest as cards, smallcards = lower cards (round 11).
+const TILE_BG = '#161b22', TILE_LINE = '#30363d';
+export const LINK_STYLES = {
+  cards: { bg: TILE_BG, rx: 18, stroke: TILE_LINE, fg: '#e6edf3', h: 36 },
+  icons: { bg: TILE_BG, rx: 22, stroke: TILE_LINE, h: 44, iconOnly: true },
+  small: { bg: TILE_BG, rx: 16, stroke: TILE_LINE, h: 32, iconOnly: true },
+  combined: { bg: TILE_BG, rx: 16, stroke: TILE_LINE, fg: '#e6edf3', h: 32, iconGroups: ['contact'] },
+  smallcards: { bg: TILE_BG, rx: 14, stroke: TILE_LINE, fg: '#e6edf3', h: 28 },
+  // round 12: "акцент на Телеграме, Протоне и Gmail", npm/Codewars/... small; one height, so the row stays level
+  contacts: { bg: TILE_BG, rx: 18, stroke: TILE_LINE, fg: '#e6edf3', h: 36, iconGroups: ['other'], cardW: 150 },
+};
 // A <picture> that swaps to the `-m` file on phones.
 export const pic = (src, alt, title = '') =>
   `<picture><source media="${PHONE}" srcset="${src.replace(/\.svg$/, '-m.svg')}"><img alt="${alt}"${title ? ` title="${title}"` : ''} src="${src}"></picture>`;
@@ -311,7 +330,9 @@ export const linkRow = (dir) =>
 // "отношения к ним разные" (2026-11-27) replaced the earlier "three AI equal".
 // ChatGPT "хотя бы такой же, как у Gemini"; Claude still first but "можно немного уменьшить" (2026-11-27).
 // env AIK=near (round 13): Gemini and ChatGPT nearly as big as Claude ("Джимини тоже крутой").
-const AI_SETS = { now: { claude: 0.98, gemini: 0.86, chatgpt: 0.86 }, near: { claude: 0.95, gemini: 0.91, chatgpt: 0.91 } };
+// env AIK=mix (round 14, AIR=mix): the AI about the size of a favourite tool, so they do not outweigh them.
+const AI_SETS = { now: { claude: 0.98, gemini: 0.86, chatgpt: 0.86 }, near: { claude: 0.95, gemini: 0.91, chatgpt: 0.91 },
+  mix: { claude: 0.76, gemini: 0.74, chatgpt: 0.74 } };
 export const AI_K = AI_SETS[process.env.AIK ?? 'now'];
 if (!AI_K) throw new Error(`unknown AIK=${process.env.AIK}`);
 // Tech size by the user's 1-10 score.
@@ -343,8 +364,19 @@ export const keyLine = fullStack
   .filter((s) => ['lang', 'web', 'data', 'infra'].includes(s.cat) && (s.score ?? 0) >= 9 && !OLD.has(s.id))
   .sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier] || b.score - a.score || CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat))
   .slice(0, 12);
-export const stackAlt = `Tech stack of makarasty around their avatar. ` +
-  kinds.map((k) => `${k.title}: ${k.items.map((s) => s.name).join(', ')}.`).join(' ');
+// Round 14: areas for a cleaned stack ("не посортированы, не поделены по областям"): small kinds merge, so
+// every area has enough items to read as a group; legacy items form their own "Earlier" area.
+export const AREA_OF = { ai: 'ai', lang: 'lang', web: 'web', data: 'data', infra: 'ops', os: 'ops', tool: 'tools',
+  editor: 'tools', apps: 'tools', media: 'tools', format: 'tools', ui: 'tools', game: 'games' };
+export const AREA_TITLE = { ai: 'AI', lang: 'Languages', web: 'Web', data: 'Data', ops: 'Infra & OS', tools: 'Tools', games: 'Games', legacy: 'Earlier' };
+export const AREA_ORDER = ['ai', 'lang', 'web', 'data', 'ops', 'tools', 'games', 'legacy'];
+export const areaOf = (s) => (isLegacy(s) ? 'legacy' : AREA_OF[s.cat]);
+for (const s of fullStack) if (!AREA_OF[s.cat]) throw new Error(`no area for ${s.cat} (${s.id})`);
+export const areas = AREA_ORDER.map((a) => ({ a, title: AREA_TITLE[a],
+  items: stack.filter((s) => areaOf(s) === a).sort((p, q) => (q.score ?? 0) - (p.score ?? 0)) })).filter((g) => g.items.length);
+export const stackAlt = SET === 'clean'
+  ? `Tech stack of makarasty around their avatar, by area. ` + areas.map((g) => `${g.title}: ${g.items.map((s) => s.name).join(', ')}.`).join(' ')
+  : `Tech stack of makarasty around their avatar. ` + kinds.map((k) => `${k.title}: ${k.items.map((s) => s.name).join(', ')}.`).join(' ');
 
 // ---------- shared by the variants ----------
 export const CAT = {

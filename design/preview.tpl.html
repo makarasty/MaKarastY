@@ -46,7 +46,7 @@
 <main id="list"></main>
 <script>
 /*DATA*/
-const KEY = 'profile-variants-marks-r13';
+const KEY = 'profile-variants-marks-r14';
 let marks = {};
 try { marks = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); document.getElementById('state').textContent = 'сохранено'; } catch { document.getElementById('state').textContent = 'не сохраняется: браузер запретил хранилище'; } };
@@ -65,23 +65,30 @@ for (const v of VARIANTS) {
   s.querySelector('textarea').oninput = e => { marks[v.id] = { ...marks[v.id], note: e.target.value }; save(); };
   list.append(s);
 }
-// "Score your stack": the user, not me, says how much each thing matters to them, 1-10.
-// Start from the scores already saved in stack.mjs, so the block shows what the variants use.
-marks.scores ??= Object.fromEntries(STACK.filter(s => s.score).map(s => [s.id, s.score]));
+// Cleanup (round 14): per item keep / earlier / remove, starting from my recommendation, plus a comment.
+const FATES = [['keep', 'Оставить'], ['legacy', 'Старое'], ['drop', 'Убрать']];
+marks.fate ??= Object.fromEntries(STACK.map(s => [s.id, s.rec]));
+marks.fateNote ??= {};
 const sorter = document.createElement('section');
-sorter.innerHTML = `<h2>Оцени стек <span>1-10, насколько это твоё; второй клик снимает оценку</span></h2><div class="sort"></div>`;
-for (const s of STACK) {
-  const row = document.createElement('div');
-  row.className = 'item';
-  row.innerHTML = `<span class="ic">${s.icon}</span><span class="nm">${s.name}</span><span class="seg" role="group" aria-label="${s.name}">` +
-    Array.from({ length: 10 }, (_, i) => `<button data-n="${i + 1}" aria-pressed="${marks.scores[s.id] === i + 1}">${i + 1}</button>`).join('') + `</span>`;
-  row.querySelectorAll('button').forEach(b => b.onclick = () => {
-    const n = +b.dataset.n, on = marks.scores[s.id] !== n;
-    if (on) marks.scores[s.id] = n; else delete marks.scores[s.id];
-    row.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', on && x === b));
-    save();
-  });
-  sorter.querySelector('.sort').append(row);
+sorter.innerHTML = `<h2>Что оставить <span>уже стоит моя рекомендация; «Старое» = отдельно и бледнее; серым под именем — почему я так предложил</span></h2><div class="sort"></div>`;
+for (const area of [...new Set(STACK.map(s => s.area))]) {
+  const h = document.createElement('h3');
+  h.textContent = area; h.style.cssText = 'grid-column:1/-1;margin:12px 0 0;font-size:14px';
+  sorter.querySelector('.sort').append(h);
+  for (const s of STACK.filter(x => x.area === area)) {
+    const row = document.createElement('div');
+    row.className = 'item'; row.style.flexWrap = 'wrap';
+    row.innerHTML = `<span class="ic">${s.icon}</span><span class="nm">${s.name}${s.why ? `<br><small style="color:var(--mute)">${s.why}</small>` : ''}</span>` +
+      `<span class="seg" role="group" aria-label="${s.name}">` + FATES.map(([k, t]) => `<button data-f="${k}" aria-pressed="${marks.fate[s.id] === k}">${t}</button>`).join('') + `</span>` +
+      `<input placeholder="комментарий" value="${(marks.fateNote[s.id] || '').replace(/"/g, '&quot;')}" style="flex-basis:100%;font:inherit;font-size:12px;color:var(--fg);background:var(--box);border:1px solid var(--line);border-radius:6px;padding:3px 6px">`;
+    row.querySelectorAll('button').forEach(b => b.onclick = () => {
+      marks.fate[s.id] = b.dataset.f;
+      row.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      save();
+    });
+    row.querySelector('input').oninput = e => { marks.fateNote[s.id] = e.target.value; save(); };
+    sorter.querySelector('.sort').append(row);
+  }
 }
 list.append(sorter);
 const general = document.createElement('section');
@@ -109,8 +116,7 @@ document.getElementById('width').onclick = e => {
 document.getElementById('copy').onclick = async () => {
   const lines = VARIANTS.map(v => `${v.id.toUpperCase()} ${v.name}: ${marks[v.id]?.score ?? '-'}${marks[v.id]?.note ? ' — ' + marks[v.id].note : ''}`);
   if (marks.general?.note) lines.push('Общее: ' + marks.general.note);
-  const scored = STACK.filter(s => marks.scores[s.id]).sort((a, b) => marks.scores[b.id] - marks.scores[a.id]);
-  if (scored.length) lines.push('Стек: ' + scored.map(s => `${s.name} ${marks.scores[s.id]}`).join(', '));
+  for (const [k, t] of FATES) lines.push(`${t}: ` + STACK.filter(s => marks.fate[s.id] === k).map(s => s.name + (marks.fateNote[s.id] ? ` (${marks.fateNote[s.id]})` : '')).join(', '));
   try { await navigator.clipboard.writeText(lines.join('\n')); document.getElementById('state').textContent = 'скопировано'; }
   catch { document.getElementById('state').textContent = 'не скопировалось: выдели текст вручную'; }
 };

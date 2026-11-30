@@ -4,7 +4,8 @@
 // LIVE=1 = every disc is a link (for an HTML page; GitHub shows an SVG as <img>, so links there never work),
 // STACK_HREF = a link around the whole picture in the .md.
 import assert from 'node:assert/strict';
-import { out, mix, icon, iconColor, svg, stack, CAT, CAT_ORDER, linkCards, linkRow, pic, r2, me as avatar, OUT_DIR, SET, sizeK, stackAlt, keyLine, kinds } from './lib.mjs';
+import { F, text as label, out, mix, icon, iconColor, svg, stack, CAT, CAT_ORDER, linkCards, linkRow, pic, r2, me as avatar, OUT_DIR, SET,
+  sizeK, stackAlt, keyLine, kinds, isLegacy, areaOf, AREA_ORDER, AREA_TITLE, LINK_STYLES } from './lib.mjs';
 import { hrefs } from './stack.mjs';
 // Output folder and title follow the selection (env SET / OUT, see lib.mjs).
 const D = OUT_DIR ?? 'r5d';
@@ -13,10 +14,19 @@ const TITLE = 'Подсолнух' + (SET === 'all' ? '' : ' · ' + { top: '8-10
 const BG = '#0d1117', TILE = '#161b22', LINE = '#30363d';
 const GOLDEN = (137.508 * Math.PI) / 180;
 const idx = new Map(stack.map((s, i) => [s, i]));
-const ai = stack.filter((s) => s.tier === 'ai'), techs = stack.filter((s) => s.tier !== 'ai');
+// Round 14: env LEGACY=ring puts the "earlier" tools on their own dim outer orbit instead of in the spiral.
+const LEGACY = process.env.LEGACY ?? 'inline';
+if (!['inline', 'ring'].includes(LEGACY)) throw new Error(`unknown LEGACY=${LEGACY}`);
+const outer = LEGACY === 'ring' ? stack.filter(isLegacy) : [];
+const ai = stack.filter((s) => s.tier === 'ai'), techs = stack.filter((s) => s.tier !== 'ai' && !outer.includes(s));
 const nAi = ai.length;
 
 const SIZE = process.env.SIZE ?? 'equal', PLACE = process.env.PLACE ?? 'score', LIVE = process.env.LIVE === '1';
+// env AIR: spiral = AI first on the spiral (rounds 5-12), ring = the three AI on the first orbit (round 13),
+// mix = AI in among the favourites (round 14: "ближе какие-то ишки стоят, хотя есть мои другие любимые").
+const AIR = process.env.AIR ?? 'spiral';
+if (!['spiral', 'ring', 'mix'].includes(AIR)) throw new Error(`unknown AIR=${AIR}`);
+if (AIR === 'mix' && PLACE !== 'score') throw new Error('AIR=mix needs PLACE=score');
 const kOf = (it) => sizeK(it, SIZE);
 
 const byScore = (a, b) => (b.score ?? 0) - (a.score ?? 0) || CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || idx.get(a) - idx.get(b);
@@ -35,6 +45,7 @@ const ORDERS = {
   kind: () => [...techs].sort((a, b) => CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || byScore(a, b)), // one band per kind
   mixed: () => shuffled(techs), // big and small spread over the whole flower
   sector: () => [...techs].sort((a, b) => kOf(b) - kOf(a) || byScore(a, b)), // slots only; items go to wedges below
+  area: () => [...techs].sort((a, b) => kOf(b) - kOf(a) || byScore(a, b)), // round 14: wedges by area, labelled
 };
 if (!ORDERS[PLACE]) throw new Error(`unknown PLACE=${PLACE}`);
 
@@ -70,15 +81,20 @@ function me(cx, cy, r) {
 // o: panel w/h, avatar radius, AI disc radius, tech disc radius, icon size ratio, first orbit radius r0.
 function build(file, o) {
   const { W, H, meR, aiR, tR, r0 } = o, cx = W / 2, cy = H / 2;
-  const rMax = Math.min(W, H) / 2 - o.margin - aiR; // keeps the whole turning spiral inside the panel
-  const seq = [...ai, ...ORDERS[PLACE]()];
-  const base = (it) => (it.tier === 'ai' ? aiR : tR) * kOf(it);
+  const rFull = Math.min(W, H) / 2 - o.margin - aiR; // keeps the whole turning spiral inside the panel
+  // Room taken from the spiral's outer edge: the legacy orbit (LEGACY=ring) and the area labels (PLACE=area).
+  const lr = tR * 0.8, labels = PLACE === 'area' && o.labels;
+  const rMax = rFull - (outer.length ? 2 * lr + 8 : 0) - (labels ? 26 : 0);
+  let seq = [...ai, ...ORDERS[PLACE]()];
+  // AIR=mix: Claude, Gemini and ChatGPT go in among the first favourites (spiral slots 3, 7, 11).
+  if (AIR === 'mix') { seq = ORDERS[PLACE](); ai.forEach((it, i) => seq.splice(3 + i * 4, 0, it)); }
+  const base = (it) => (outer.includes(it) ? lr : (it.tier === 'ai' ? aiR : tR) * kOf(it));
   // Each slot takes ring area in proportion to its disc's area; with equal sizes this is r0 + c * sqrt(n).
   const cum = [0];
   seq.forEach((it, n) => n && cum.push(cum[n - 1] + (base(seq[n - 1]) ** 2 + base(it) ** 2) / 2));
   // env AIR=ring (round 13): the three AI share the first orbit, 120 degrees apart, so Gemini and ChatGPT sit
   // as close to the avatar as Claude ("подтянул Джимини ближе ко мне", "GPT тоже немножко ближе").
-  const ring = process.env.AIR === 'ring';
+  const ring = AIR === 'ring';
   // With the AI on a ring the techs' spiral starts at rIn (inside the ring's reach) instead of after the AI.
   const makeSlots = (rOut, rIn = r0) => seq.map((it, n) => {
     const onRing = ring && n < nAi;
@@ -90,25 +106,34 @@ function build(file, o) {
   // env TIGHT=1 (round 13, "можно всё прижать сильнее"): same disc sizes, the spiral drawn in as far as it goes
   // with 3px gaps, so the icons sit closer to each other and to the avatar.
   const tight = process.env.TIGHT === '1';
-  if (tight && PLACE === 'sector') throw new Error('TIGHT and PLACE=sector are not combined');
-  let slots = makeSlots(rMax);
-  let items = seq;
-  if (PLACE === 'sector') {
-    // One wedge per kind, sized by how many items it has; inside a wedge, higher score sits closer to the centre.
-    items = [...ai];
-    const free = slots.slice(nAi).map((s, i) => ({ s, i: i + nAi })).sort((p, q) => p.s.a - q.s.a);
+  if (tight && ['sector', 'area'].includes(PLACE)) throw new Error(`TIGHT and PLACE=${PLACE} are not combined`);
+  // LEGACY=ring: the earlier tools evenly on one outer orbit, at the edge the spiral used to reach.
+  const Rl = rFull + aiR - lr;
+  const legacySlots = outer.map((it, k) => {
+    const a = ((k + 0.5) * 2 * Math.PI) / outer.length;
+    return { x: cx + Rl * Math.cos(a), y: cy + Rl * Math.sin(a), r0: Rl, a };
+  });
+  let slots = [...makeSlots(rMax), ...legacySlots];
+  let items = [...seq, ...outer];
+  const wedgeOf = new Map();
+  if (['sector', 'area'].includes(PLACE)) {
+    // One wedge per kind (sector) or area (area), sized by how many items it has; inside a wedge, higher
+    // score sits closer to the centre.
+    const [keys, keyOf] = PLACE === 'area' ? [AREA_ORDER.filter((a) => a !== 'ai'), areaOf] : [CAT_ORDER, (t) => t.cat];
+    const free = slots.slice(nAi, seq.length).map((s, i) => ({ s, i: i + nAi })).sort((p, q) => p.s.a - q.s.a);
     const assigned = [];
     let at = 0;
-    for (const cat of CAT_ORDER) {
-      const group = techs.filter((t) => t.cat === cat).sort(byScore);
+    for (const key of keys) {
+      const group = techs.filter((t) => keyOf(t) === key).sort(byScore);
       const wedge = free.slice(at, at + group.length).sort((p, q) => p.s.r0 - q.s.r0);
-      wedge.forEach((w, k) => (assigned[w.i] = group[k]));
+      wedge.forEach((w, k) => { assigned[w.i] = group[k]; wedgeOf.set(group[k], key); });
       at += group.length;
     }
-    items = seq.map((it, n) => (n < nAi ? it : assigned[n]));
-    assert.equal(new Set(items).size, seq.length, `${file}: sector lost an item`);
+    assert.equal(at, techs.length, `${file}: an item has no wedge`);
+    items = [...seq.map((it, n) => (n < nAi ? it : assigned[n])), ...outer];
+    assert.equal(new Set(items).size, items.length, `${file}: sector lost an item`);
   }
-  const place = (s) => items.map((it, n) => ({ it, ...slots[n], r: base(it) * s }));
+  const place = (s) => items.map((it, n) => ({ it, ...slots[n], r: outer.includes(it) ? lr : base(it) * s }));
   // No overlaps (2px gap) with each other and with the avatar ring; always inside the panel, at any rotation.
   const fits = (discs, gap = 2) => discs.every((d, i) =>
     d.r0 + d.r <= Math.min(W, H) / 2 - 4 && Math.hypot(d.x - cx, d.y - cy) >= d.r + meR + 9 + 2 &&
@@ -119,18 +144,21 @@ function build(file, o) {
     let best = { rOut: rMax, rIn: r0 };
     for (let rIn = r0; rIn <= r0 + aiR * 2; rIn += 2) {
       for (let rOut = rMax; rOut > rIn + 60; rOut -= 1) {
-        slots = makeSlots(rOut, rIn);
+        slots = [...makeSlots(rOut, rIn), ...legacySlots];
         if (rOut < best.rOut && fits(place(1), 3)) best = { rOut, rIn };
       }
     }
-    slots = makeSlots(best.rOut, best.rIn);
+    slots = [...makeSlots(best.rOut, best.rIn), ...legacySlots];
     console.log(`${file}: drawn in to r=${best.rOut} (was ${r2(rMax)}), techs from r=${best.rIn}`);
   }
-  // The largest scale that still fits; equal sizes never grow past the rated layout (scale 1).
+  // The largest scale that still fits; equal sizes never grow past the rated layout (scale 1), unless
+  // env GROW=1 (round 14: after the cleanup there are fewer discs, so they may fill the old density back up,
+  // the rated layout's 5px desktop gap).
+  const grow = process.env.GROW === '1', growGap = o.labels ? 5 : 2.5;
   let s = 1;
-  if (SIZE !== 'equal' || !fits(place(1))) {
-    let lo = 0.3, hi = SIZE === 'equal' ? 1 : 1.3;
-    for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (fits(place(m))) lo = m; else hi = m; }
+  if (SIZE !== 'equal' || grow || !fits(place(1))) {
+    let lo = 0.3, hi = SIZE === 'equal' && !grow ? 1 : 1.5;
+    for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (fits(place(m), grow ? growGap : 2)) lo = m; else hi = m; }
     s = Math.floor(lo * 1000) / 1000;
   }
   const discs = place(s);
@@ -163,29 +191,31 @@ function build(file, o) {
         icon(it, x - sz / 2, y - sz / 2, sz, TILE);
     }
     if (LIVE) body = `<a href="${hrefs[it.id]}" target="_blank" rel="noopener" data-id="${it.id}" aria-label="${it.name}">${body}</a>`;
-    spiral += `<g ${upright}>${body}</g>`;
+    // Earlier tools stay visible but step back.
+    spiral += `<g ${upright}${isLegacy(it) ? ' opacity="0.45"' : ''}>${body}</g>`;
   });
+  if (labels) {
+    // One label per area, just outside the flower, in the middle of its wedge; it turns with the flower
+    // but stays upright like the icons.
+    const R = Math.max(...discs.map((d) => d.r0 + d.r)) + 15;
+    assert(R + 8 <= Math.min(W, H) / 2, `${file}: area labels leave the panel`);
+    for (const key of new Set(wedgeOf.values())) {
+      const ds = discs.filter((d) => wedgeOf.get(d.it) === key);
+      const a = Math.atan2(ds.reduce((t, d) => t + Math.sin(d.a), 0), ds.reduce((t, d) => t + Math.cos(d.a), 0));
+      const x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+      spiral += `<g ${upright}>${label(F.semi, AREA_TITLE[key].toUpperCase(), x, y + 4, 10, { anchor: 'middle', ls: 1.2, fill: key === 'legacy' ? '#6e7681' : '#9da5ae' })}</g>`;
+    }
+  }
   const picture = svg(W, H, panel(W, H) + spiral + '</g>' + me(cx, cy, meR), CSS);
   out(file, picture);
   return { file, picture, s, gap: r2(min) };
 }
 
 const res = [
-  build(`variants/${D}/stack.svg`, { W: 840, H: 680, meR: 48, aiR: 31, tR: 20, icon: 1.2, r0: 100, margin: 14 }),
+  build(`variants/${D}/stack.svg`, { W: 840, H: 680, meR: 48, aiR: 31, tR: 20, icon: 1.2, r0: 100, margin: 14, labels: true }),
   build(`variants/${D}/stack-m.svg`, { W: 360, H: 360, meR: 25, aiR: 18, tR: 11, icon: 1.55, r0: 55, margin: 4 }),
 ];
-// LIVE: stack-page.mjs puts the linked flower (variants/<OUT>/stack.svg) into the page on the user's site.
-// env LINKS: cards (round 8 tie 9/9 with icons), icons, small = small icon squares,
-// combined = contacts as small icon squares and the rest as cards, smallcards = lower cards (round 11).
-const LINK_STYLES = {
-  cards: { bg: TILE, rx: 18, stroke: LINE, fg: '#e6edf3', h: 36 },
-  icons: { bg: TILE, rx: 22, stroke: LINE, h: 44, iconOnly: true },
-  small: { bg: TILE, rx: 16, stroke: LINE, h: 32, iconOnly: true },
-  combined: { bg: TILE, rx: 16, stroke: LINE, fg: '#e6edf3', h: 32, iconGroups: ['contact'] },
-  smallcards: { bg: TILE, rx: 14, stroke: LINE, fg: '#e6edf3', h: 28 },
-  // round 12: "акцент на Телеграме, Протоне и Gmail", npm/Codewars/... small; one height, so the row stays level
-  contacts: { bg: TILE, rx: 18, stroke: LINE, fg: '#e6edf3', h: 36, iconGroups: ['other'], cardW: 150 },
-};
+// env LINKS: one of lib.mjs LINK_STYLES.
 const LINKS = process.env.LINKS ?? 'cards';
 if (!LINK_STYLES[LINKS]) throw new Error(`unknown LINKS=${LINKS}`);
 linkCards(D, LINK_STYLES[LINKS]);
@@ -198,6 +228,8 @@ linkCards(D, LINK_STYLES[LINKS]);
 const FUN = {
   fun1: `${stack.length} tools, one sunflower: each icon sits 137.5° after the last, like real seeds`,
   fun2: 'One slow turn every 4 minutes. The more I like a tool, the closer it sits to me',
+  // round 14: the vote's comments found the first sentence needless
+  fun3: 'The more I like a tool, the closer it sits to me',
 };
 const TEXT = process.env.TEXT ?? 'none';
 if (!['none', 'line', 'details', 'both', ...Object.keys(FUN)].includes(TEXT)) throw new Error(`unknown TEXT=${TEXT}`);

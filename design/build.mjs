@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as lib from './lib.mjs';
+import { fate as FATE_REC, why as WHY } from './stack.mjs';
 const { F, W, root, out, text, measure, mix, icon, iconColor, svg, byTier, fullCols, grid, linkCards, linkRow, header, CAT, stack, links, tiers, r2, pic } = lib;
 
 // ---------- V1: same dark cards as today, one width, rows by tier ----------
@@ -236,8 +237,9 @@ const readme = liveReadme.replaceAll('src="https://raw.githubusercontent.com/mak
 // r4b/r4c come from r4-hex.mjs / r4-iso.mjs, r4a from r4-solar.mjs; a missing one is skipped.
 // Round 12 comes from r12.mjs (rounds 10-11 are rated and kept in variants/ and git).
 // classic = the old profile brought up to date (classic.mjs), for the side-by-side with r12-a.
-// r12-f stays as "how it was" for round 13 (r13.mjs).
-const ROUND = ['classic', 'r12-f', 'r13-a', 'r13-b', 'r13-c'];
+// Round 14 (r14.mjs): r13-b is what won the vote; r14-* use the cleaned stack (my recommendation until
+// the user's picks from the cleanup block are saved to fate-picks.json).
+const ROUND = ['r13-b', 'r14-a', 'r14-b', 'r14-c', 'r14-d', 'r14-e'];
 const files = ROUND.map((k) => `${k}.md`).filter((f) => fs.existsSync(new URL(`variants/${f}`, root)));
 const entries = [['v0', 'Сейчас (для сравнения)', readme], ...files.map((f) => {
   const html = fs.readFileSync(new URL(`variants/${f}`, root), 'utf8');
@@ -245,8 +247,12 @@ const entries = [['v0', 'Сейчас (для сравнения)', readme], ...
 })];
 out('variants/preview.html', fs.readFileSync(new URL('./preview.tpl.html', import.meta.url), 'utf8')
   .replace('/*DATA*/', `const VARIANTS = ${JSON.stringify(entries.map(([id, name, html]) => ({ id, name, html })))};\n` +
-    // For the "sort your stack" block: every non-AI item with a small inline icon.
-    `const STACK = ${JSON.stringify(stack.filter((s) => s.tier !== 'ai').map((s) => ({ id: s.id, name: s.name, score: s.score, icon: svg(20, 20, icon(s, 0, 0, 20, '#161b22')) })))};`));
+    // For the cleanup block (round 14): every non-AI item, its area, my recommendation and the reason.
+    `const STACK = ${JSON.stringify(lib.fullStack.filter((s) => s.tier !== 'ai')
+      .sort((a, b) => lib.AREA_ORDER.indexOf(lib.AREA_OF[a.cat]) - lib.AREA_ORDER.indexOf(lib.AREA_OF[b.cat]) || (b.score ?? 0) - (a.score ?? 0))
+      .map((s) => ({ id: s.id, name: s.name, score: s.score,
+      area: lib.AREA_TITLE[lib.AREA_OF[s.cat]], rec: FATE_REC[s.id] ?? 'keep', why: WHY[s.id] ?? '',
+      icon: svg(20, 20, icon(s, 0, 0, 20, '#161b22')) })))};`));
 
 console.log('built page', ROUND.join(' '), '|', stack.length, 'stack items,', links.length, 'links |',
   tiers.map((t) => `${t}:${byTier(t).length}`).join(' '));
