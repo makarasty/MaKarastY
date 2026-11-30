@@ -1,18 +1,16 @@
-// Builds the live profile: README.md + profile/ at the repo root, from r5-sun.mjs, and the two vote pages.
-// Sunflower with every item (SET=all, 9/10), no frame (FRAME=none, 9/10), no header image;
-// round 12: grey rings, contacts as cards and the other links as small icons, the whole stack in the alt text,
-// no folded blocks ("открывашки запрещено использовать"); round 15 (r15-cd, 8/10, after the public vote):
-// the user's cleanup (SET=clean, fate-picks.json), labelled area wedges with the AI as their own wedge at a
-// favourite's size and the earlier tools as a dim wedge, the line without "One slow turn every 4 minutes".
-// Any env set here can be overridden from the command line, e.g. PLACE=score node design/final.mjs.
+// Builds the live profile: README.md + profile/ at the repo root, and the two vote pages.
+// Kept from the earlier rounds: no header image, the user's cleanup (SET=clean, fate-picks.json), labelled
+// areas with the AI as their own area and the earlier tools dim, contacts as cards and the other links as small
+// icons, the whole stack in the alt text, no folded blocks ("открывашки запрещено использовать").
+// Round 18 (the user's pick 2026-11-30, "давай оставим вариант R18-MORPH"): no centre, the icons fly
+// disc -> heart -> star (r17-shapes.mjs SHAPE=morph). Env set here can be overridden from the command line.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// r5-sun writes to variants/<OUT>/..., so OUT=../profile lands in <repo>/profile/ and its page in <repo>/profile.md.
-execFileSync(process.execPath, [fileURLToPath(new URL('./r5-sun.mjs', import.meta.url))], {
-  env: { SET: 'clean', FRAME: 'none', SIZE: 'equal', PLACE: 'area', RING: 'grey', LINKS: 'contacts', TEXT: 'fun3',
-    AIR: 'mix', AIK: 'mix', GROW: '1', ...process.env, OUT: '../profile', NAME: 'profile' },
+// The script writes to variants/<OUT>/..., so OUT=../profile lands in <repo>/profile/ and its page in <repo>/profile.md.
+execFileSync(process.execPath, [fileURLToPath(new URL('./r17-shapes.mjs', import.meta.url))], {
+  env: { SET: 'clean', AIK: 'mix', CENTER: 'none', SHAPE: 'morph', ...process.env, OUT: '../profile', NAME: 'profile' },
   stdio: 'inherit',
 });
 execFileSync(process.execPath, [fileURLToPath(new URL('./classic.mjs', import.meta.url))], { stdio: 'inherit' });

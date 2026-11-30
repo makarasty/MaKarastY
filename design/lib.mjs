@@ -374,8 +374,10 @@ export const areaOf = (s) => (isLegacy(s) ? 'legacy' : AREA_OF[s.cat]);
 for (const s of fullStack) if (!AREA_OF[s.cat]) throw new Error(`no area for ${s.cat} (${s.id})`);
 export const areas = AREA_ORDER.map((a) => ({ a, title: AREA_TITLE[a],
   items: stack.filter((s) => areaOf(s) === a).sort((p, q) => (q.score ?? 0) - (p.score ?? 0)) })).filter((g) => g.items.length);
+// "around their avatar" only while the avatar is the centre (r5-sun.mjs env CENTER).
+const around = ['avatar', 'small'].includes(process.env.CENTER ?? 'avatar') ? ' around their avatar' : '';
 export const stackAlt = SET === 'clean'
-  ? `Tech stack of makarasty around their avatar, by area. ` + areas.map((g) => `${g.title}: ${g.items.map((s) => s.name).join(', ')}.`).join(' ')
+  ? `Tech stack of makarasty${around}, by area. ` + areas.map((g) => `${g.title}: ${g.items.map((s) => s.name).join(', ')}.`).join(' ')
   : `Tech stack of makarasty around their avatar. ` + kinds.map((k) => `${k.title}: ${k.items.map((s) => s.name).join(', ')}.`).join(' ');
 
 // ---------- shared by the variants ----------

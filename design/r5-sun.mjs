@@ -5,7 +5,7 @@
 // STACK_HREF = a link around the whole picture in the .md.
 import assert from 'node:assert/strict';
 import { F, text as label, measure, out, mix, icon, iconColor, svg, stack, CAT, CAT_ORDER, linkCards, linkRow, pic, r2, me as avatar, OUT_DIR, SET,
-  sizeK, stackAlt, keyLine, kinds, isLegacy, areaOf, AREA_ORDER, AREA_TITLE, LINK_STYLES } from './lib.mjs';
+  sizeK, stackAlt, keyLine, kinds, isLegacy, areaOf, AREA_ORDER, AREA_TITLE, LINK_STYLES, logoFromRef } from './lib.mjs';
 import { hrefs } from './stack.mjs';
 // Output folder and title follow the selection (env SET / OUT, see lib.mjs).
 const D = OUT_DIR ?? 'r5d';
@@ -73,10 +73,35 @@ const panel = (w, h) => {
   return frames[FRAME];
 };
 
-// The user: GitHub avatar in a ring.
+// The centre (env CENTER): avatar = the user's GitHub avatar in a ring (round 5, "почему в центре не я?");
+// round 16, because the profile page already shows that avatar right beside the README ("две аватарки"):
+// site = the pixel icon of the user's site, mono = "MKY" as on the site's title "MKY Starlight",
+// seeds = an empty sunflower heart, small = the avatar at 60%.
+const CENTER = process.env.CENTER ?? 'avatar';
 function me(cx, cy, r) {
-  return `<circle cx="${cx}" cy="${cy}" r="${r + 9}" stroke="#e6edf3" stroke-opacity="0.08"/>` +
-    avatar(cx, cy, r) + `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="#e6edf3" stroke-opacity="0.35"/>`;
+  const ring = (rr, o) => `<circle cx="${cx}" cy="${cy}" r="${r2(rr)}" stroke="#e6edf3" stroke-opacity="${o}"/>`;
+  const disc = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${TILE}"/>`;
+  const centres = {
+    avatar: () => avatar(cx, cy, r) + ring(r, 0.35),
+    small: () => avatar(cx, cy, r2(r * 0.6)) + ring(r * 0.6, 0.35),
+    site: () => {
+      const s = Math.round(r * 1.1), logo = logoFromRef('pngpx:logos/site.png');
+      return disc + ring(r, 0.35) + `<svg x="${r2(cx - s / 2)}" y="${r2(cy - s / 2)}" width="${s}" height="${s}" viewBox="${logo.vb}">${logo.raw}</svg>`;
+    },
+    mono: () => disc + ring(r, 0.35) + label(F.bold, 'MKY', cx, cy + r * 0.36 * 0.62, r * 0.62, { anchor: 'middle', ls: r * 0.06, fill: '#e6edf3' }),
+    seeds: () => {
+      // Vogel again, at seed scale: the heart of the flower the icons grow out of.
+      let dots = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#1c1710"/>`;
+      const n = 90, c = (r - 4) / Math.sqrt(n);
+      for (let k = 1; k < n; k++) {
+        const rr = c * Math.sqrt(k), a = k * GOLDEN;
+        dots += `<circle cx="${r2(cx + rr * Math.cos(a))}" cy="${r2(cy + rr * Math.sin(a))}" r="${r2(0.9 + (1.6 * rr) / r)}" fill="${mix('#5a4120', '#c8913a', rr / r)}"/>`;
+      }
+      return dots + ring(r, 0.2);
+    },
+  };
+  if (!centres[CENTER]) throw new Error(`unknown CENTER=${CENTER}`);
+  return ring((CENTER === 'small' ? r * 0.6 : r) + 9, 0.08) + centres[CENTER]();
 }
 
 // o: panel w/h, avatar radius, AI disc radius, tech disc radius, icon size ratio, first orbit radius r0.

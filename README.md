@@ -1,7 +1,7 @@
 <div align="center">
-  <picture><source media="(max-width: 600px)" srcset="profile/stack-m.svg"><img alt="Tech stack of makarasty around their avatar, by area. AI: Claude, Gemini, ChatGPT. Languages: PowerShell, TypeScript, Go, Rust, Python, Bash, Java, C#, GLSL. Web: Bun, Nuxt, HTML, Tailwind, discord.js, Node.js, Vue, Vite, Fastify, CSS, Sass, Elysia, React. Data: PostgreSQL, SQLite, Redis, MongoDB, SQL, Prisma, MariaDB. Infra & OS: Windows, Nginx, Debian, Lavalink, Ubuntu, Android, Actions, Docker. Tools: VS Code, Git, Obsidian, Sublime, oxlint / oxfmt, Vitest, Zod, Gradle, Figma, Playwright, FFmpeg. Games: Mindustry, Minecraft. Earlier: LMDB, JavaScript, Firebase, MySQL, Batch, IntelliJ, Pterodactyl, Kotlin, Unity, EJS, Slint, Avalonia." src="profile/stack.svg"></picture>
+  <picture><source media="(max-width: 600px)" srcset="profile/stack-m.svg"><img alt="Tech stack of makarasty, by area. AI: Claude, Gemini, ChatGPT. Languages: PowerShell, TypeScript, Go, Rust, Python, Bash, Java, C#, GLSL. Web: Bun, Nuxt, HTML, Tailwind, discord.js, Node.js, Vue, Vite, Fastify, CSS, Sass, Elysia, React. Data: PostgreSQL, SQLite, Redis, MongoDB, SQL, Prisma, MariaDB. Infra & OS: Windows, Nginx, Debian, Lavalink, Ubuntu, Android, Actions, Docker. Tools: VS Code, Git, Obsidian, Sublime, oxlint / oxfmt, Vitest, Zod, Gradle, Figma, Playwright, FFmpeg. Games: Mindustry, Minecraft. Earlier: LMDB, JavaScript, Firebase, MySQL, Batch, IntelliJ, Pterodactyl, Kotlin, Unity, EJS, Slint, Avalonia." src="profile/stack.svg"></picture>
   <br>
-  <sub>The more I like a tool, the closer it sits to me</sub>
+  <sub>The more I like a tool, the closer it sits to the middle</sub>
 </div>
 
 <br>
