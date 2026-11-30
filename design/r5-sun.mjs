@@ -4,7 +4,7 @@
 // LIVE=1 = every disc is a link (for an HTML page; GitHub shows an SVG as <img>, so links there never work),
 // STACK_HREF = a link around the whole picture in the .md.
 import assert from 'node:assert/strict';
-import { F, text as label, out, mix, icon, iconColor, svg, stack, CAT, CAT_ORDER, linkCards, linkRow, pic, r2, me as avatar, OUT_DIR, SET,
+import { F, text as label, measure, out, mix, icon, iconColor, svg, stack, CAT, CAT_ORDER, linkCards, linkRow, pic, r2, me as avatar, OUT_DIR, SET,
   sizeK, stackAlt, keyLine, kinds, isLegacy, areaOf, AREA_ORDER, AREA_TITLE, LINK_STYLES } from './lib.mjs';
 import { hrefs } from './stack.mjs';
 // Output folder and title follow the selection (env SET / OUT, see lib.mjs).
@@ -85,7 +85,7 @@ function build(file, o) {
   const rFull = Math.min(W, H) / 2 - o.margin - aiR; // keeps the whole turning spiral inside the panel
   // Room taken from the spiral's outer edge: the legacy orbit (LEGACY=ring) and the area labels (PLACE=area).
   const lr = tR * 0.8, labels = PLACE === 'area' && o.labels;
-  const rMax = rFull - (outer.length ? 2 * lr + 8 : 0) - (labels ? 26 : 0);
+  const rMax = rFull - (outer.length ? 2 * lr + 8 : 0) - (labels ? o.room ?? 26 : 0);
   let seq = [...ai, ...ORDERS[PLACE]()];
   // AIR=mix: Claude, Gemini and ChatGPT go in among the first favourites (spiral slots 3, 7, 11).
   if (AIR === 'mix' && PLACE === 'score') { seq = ORDERS.score(); ai.forEach((it, i) => seq.splice(3 + i * 4, 0, it)); }
@@ -201,15 +201,26 @@ function build(file, o) {
   });
   if (labels) {
     // One label per area, just outside the flower, in the middle of its wedge; it turns with the flower
-    // but stays upright like the icons.
-    const R = Math.max(...discs.map((d) => d.r0 + d.r)) + 15;
-    assert(R + 8 <= Math.min(W, H) / 2, `${file}: area labels leave the panel`);
+    // but stays upright like the icons, so relative to the discs it can point any way: each label keeps a
+    // whole circle (its half-diagonal) clear of every disc, of the other labels and of the panel edge.
+    // When they do not fit, the spiral gives up 4px more room and is drawn again.
+    const SIZE_L = 10, LS = 1.2, edge = Math.min(W, H) / 2;
+    const Rbase = Math.max(...discs.map((d) => d.r0 + d.r)) + 6;
+    const placed = [];
     for (const key of new Set(wedgeOf.values())) {
+      const title = AREA_TITLE[key].toUpperCase();
+      const half = Math.hypot(measure(F.semi, title, SIZE_L, LS) / 2, SIZE_L * 0.45) + 3;
       const ds = discs.filter((d) => wedgeOf.get(d.it) === key);
       const a = Math.atan2(ds.reduce((t, d) => t + Math.sin(d.a), 0), ds.reduce((t, d) => t + Math.cos(d.a), 0));
-      const x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
-      spiral += `<g ${upright}>${label(F.semi, AREA_TITLE[key].toUpperCase(), x, y + 4, 10, { anchor: 'middle', ls: 1.2, fill: key === 'legacy' ? '#6e7681' : '#9da5ae' })}</g>`;
+      let R = Rbase;
+      const clear = (x, y) => discs.every((d) => Math.hypot(d.x - x, d.y - y) >= d.r + half) &&
+        placed.every((p) => Math.hypot(p.x - x, p.y - y) >= p.half + half);
+      while (!clear(cx + R * Math.cos(a), cy + R * Math.sin(a)) && R + half <= edge) R += 1;
+      if (R + half > edge) return build(file, { ...o, room: (o.room ?? 26) + 4 });
+      placed.push({ key, title, half, x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) });
     }
+    for (const p of placed)
+      spiral += `<g ${upright}>${label(F.semi, p.title, p.x, p.y + SIZE_L * 0.36, SIZE_L, { anchor: 'middle', ls: LS, fill: p.key === 'legacy' ? '#6e7681' : '#9da5ae' })}</g>`;
   }
   const picture = svg(W, H, panel(W, H) + spiral + '</g>' + me(cx, cy, meR), CSS);
   out(file, picture);
