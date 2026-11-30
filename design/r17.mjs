@@ -9,6 +9,6 @@ const run = (file, env = {}) => execFileSync(process.execPath, [fileURLToPath(ne
 const shape = (SHAPE, NAME) => run('./r17-shapes.mjs', { SET: 'clean', AIK: 'mix', CENTER: 'none', SHAPE, NAME });
 
 shape('disc', 'Круг без центра (крутится, как сейчас)');
-shape('heart', 'Сердечко (стоит на месте)');
-shape('star', 'Звезда (стоит на месте)');
+shape('heartc', 'Сердечко из самих иконок, без контура (стоит на месте)');
+shape('starc', 'Звезда из самих иконок, без контура (стоит на месте)');
 run('./build.mjs', { SET: 'all' });

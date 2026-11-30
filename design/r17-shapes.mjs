@@ -34,15 +34,76 @@ const SHAPES = {
   heart: { inside: (x, y) => { const X = x * 1.25, Y = -y * 1.25 + 0.15; return (X * X + Y * Y - 1) ** 3 - X * X * Y ** 3 <= 0; }, spin: false, outline: true },
   star: { inside: (x, y) => inPoly(STAR, x, y), spin: false, outline: true },
 };
+// Contour shapes (the user: no outline, "чтобы оно вырисовывало сердце аккуратно"): the outer row of icons runs
+// along the shape's own line with an icon on every corner (the heart's notch and point, every star tip), and
+// the rest fill the inside. `contour` is a list of runs, each a polyline from one corner to the next.
+const heartSide = (from, to, n = 400) => Array.from({ length: n + 1 }, (_, k) => {
+  const t = from + ((to - from) * k) / n;
+  return [(16 * Math.sin(t) ** 3) / 17, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17];
+});
+const STAR5 = Array.from({ length: 10 }, (_, k) => {
+  const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 0.5 : 1;
+  return [r * Math.cos(a), r * Math.sin(a)];
+});
+const contourShape = (runs) => {
+  const poly = runs.flatMap((r) => r.slice(0, -1));
+  return { contour: runs, inside: (x, y) => inPoly(poly, x, y), spin: false, outline: false };
+};
+SHAPES.heartc = contourShape([heartSide(0, Math.PI), heartSide(Math.PI, 2 * Math.PI)]);
+SHAPES.starc = contourShape(STAR5.map((v, i) => [v, STAR5[(i + 1) % STAR5.length]]));
 const shape = SHAPES[SHAPE];
 if (!shape) throw new Error(`unknown SHAPE=${SHAPE}`);
+
+// For a contour shape at size S: icons every (2d + gap) along each run, corners included, then Vogel points
+// inside that keep clear of them. Returns null when two icons would touch (a too sharp corner at this size).
+function contourAt(S, d, gap) {
+  const step = 2 * d + gap;
+  const clear = (q, set) => set.every((r) => Math.hypot(q[0] - r[0], q[1] - r[1]) >= step - 1e-6);
+  // Corners first (they make the silhouette), then a walk along every run, dropping an icon wherever it is
+  // clear of all icons already on the rim; on a curve or round a sharp tip this keeps every pair apart.
+  const runs = shape.contour.map((run) => run.map(([x, y]) => [x * S, y * S]));
+  const rim = runs.map((r) => r[0]);
+  if (!rim.every((q, i) => clear(q, rim.slice(i + 1)))) return null;
+  for (const p of runs) {
+    for (let i = 1; i < p.length; i++) {
+      const len = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]), n = Math.max(1, Math.ceil(len / 2));
+      for (let k = 1; k <= n; k++) {
+        const q = [p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * k) / n, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * k) / n];
+        if (clear(q, rim)) rim.push(q);
+      }
+    }
+  }
+  const ox = rim.reduce((t, q) => t + q[0], 0) / rim.length, oy = rim.reduce((t, q) => t + q[1], 0) / rim.length;
+  let c = d;
+  const vogel = (cc, m) => Array.from({ length: m }, (_, k) => [ox + cc * Math.sqrt(k + 0.5) * Math.cos(k * GOLDEN), oy + cc * Math.sqrt(k + 0.5) * Math.sin(k * GOLDEN)]);
+  while (!vogel(c, 200).every((q, i, a) => clear(q, a.slice(i + 1, i + 40)))) c += 0.25;
+  const inner = vogel(c, N * 8).filter(([x, y]) => shape.inside(x / S, y / S) && clear([x, y], rim));
+  return { rim, inner };
+}
 
 function build(file, { W, H, labels, gap }) {
   const cx = W / 2, cy = H / 2, edge = 3;
   // A disc of radius d sits inside the shape when its centre and 8 points on its rim are inside.
   const fitsShape = (x, y, d, s) => [[0, 0], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4) * d, Math.sin(k * Math.PI / 4) * d])]
     .every(([u, v]) => shape.inside((x + u) / s, (y + v) / s));
+  const contourLayout = (d) => {
+    // The smallest size whose rim plus inside holds all N icons; extra inside points nearest the rim are left out.
+    let lo = 20, hi = 2000, got = null, gotS = 0;
+    for (let k = 0; k < 40; k++) {
+      const m = (lo + hi) / 2, c = contourAt(m, d, gap);
+      // touching corners or too few places: grow; more rim icons than items: shrink; otherwise try smaller
+      if (!c || c.rim.length + c.inner.length < N) lo = m;
+      else { hi = m; if (c.rim.length <= N) { got = c; gotS = m; } }
+    }
+    if (!got) return null;
+    const near = (q) => Math.min(...got.rim.map((r) => Math.hypot(q[0] - r[0], q[1] - r[1])));
+    const inner = [...got.inner].sort((p, q) => near(q) - near(p)).slice(0, N - got.rim.length);
+    const pts = [...got.rim, ...inner];
+    const mx = pts.reduce((t, p) => t + p[0], 0) / N, my = pts.reduce((t, p) => t + p[1], 0) / N;
+    return { d, s: gotS, mx, my, outline: [], pts: pts.map(([x, y]) => ({ x: x - mx, y: y - my, a: Math.atan2(y - my, x - mx), r: Math.hypot(x - mx, y - my) })) };
+  };
   const layout = (d) => {
+    if (shape.contour) return contourLayout(d);
     // Vogel points, as tight as `gap` allows, then the smallest shape size that holds all N discs.
     let c = d;
     const near = (pts) => pts.every((p, i) => pts.slice(i + 1, i + 40).every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) >= 2 * d + gap));
@@ -85,7 +146,7 @@ function build(file, { W, H, labels, gap }) {
       const a = Math.atan2(ds.reduce((t, p) => t + Math.sin(p.a), 0), ds.reduce((t, p) => t + Math.cos(p.a), 0));
       let R = Math.max(...ds.map((p) => p.r)) + d + 4;
       const ok = (x, y) => discs.every((p) => Math.hypot(p.x - x, p.y - y) >= d + half) && placed.every((q) => Math.hypot(q.x - x, q.y - y) >= q.half + half) &&
-        outline.every((o) => Math.hypot(o.x - x, o.y - y) >= half + 2) && !(outline.length && shape.inside((x + l.mx) / l.s, (y + l.my) / l.s));
+        outline.every((o) => Math.hypot(o.x - x, o.y - y) >= half + 2) && !((outline.length || shape.contour) && shape.inside((x + l.mx) / l.s, (y + l.my) / l.s));
       while (!ok(R * Math.cos(a), R * Math.sin(a)) && R < 1000) R += 1;
       const x = R * Math.cos(a), y = R * Math.sin(a);
       const inPanel = shape.spin ? R + half <= Math.min(W, H) / 2 - edge : Math.abs(x) + half <= W / 2 - edge && Math.abs(y) + half <= H / 2 - edge;
@@ -95,7 +156,9 @@ function build(file, { W, H, labels, gap }) {
     return placed;
   };
   const tryD = (d) => {
-    const l = layout(d), discs = assign(l.pts);
+    const l = layout(d);
+    if (!l) return null;
+    const discs = assign(l.pts);
     const inPanel = discs.every((p) => shape.spin ? p.r + d <= Math.min(W, H) / 2 - edge
       : Math.abs(p.x) + d <= W / 2 - edge && Math.abs(p.y) + d <= H / 2 - edge) &&
       l.outline.every((o) => Math.abs(o.x) <= W / 2 - edge && Math.abs(o.y) <= H / 2 - edge);
