@@ -26,7 +26,8 @@ const SIZE = process.env.SIZE ?? 'equal', PLACE = process.env.PLACE ?? 'score', 
 // mix = AI in among the favourites (round 14: "ближе какие-то ишки стоят, хотя есть мои другие любимые").
 const AIR = process.env.AIR ?? 'spiral';
 if (!['spiral', 'ring', 'mix'].includes(AIR)) throw new Error(`unknown AIR=${AIR}`);
-if (AIR === 'mix' && PLACE !== 'score') throw new Error('AIR=mix needs PLACE=score');
+// With PLACE=area, mix gives the AI their own labelled wedge, at a favourite's size.
+if (AIR === 'mix' && !['score', 'area'].includes(PLACE)) throw new Error('AIR=mix needs PLACE=score or area');
 const kOf = (it) => sizeK(it, SIZE);
 
 const byScore = (a, b) => (b.score ?? 0) - (a.score ?? 0) || CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || idx.get(a) - idx.get(b);
@@ -87,7 +88,9 @@ function build(file, o) {
   const rMax = rFull - (outer.length ? 2 * lr + 8 : 0) - (labels ? 26 : 0);
   let seq = [...ai, ...ORDERS[PLACE]()];
   // AIR=mix: Claude, Gemini and ChatGPT go in among the first favourites (spiral slots 3, 7, 11).
-  if (AIR === 'mix') { seq = ORDERS[PLACE](); ai.forEach((it, i) => seq.splice(3 + i * 4, 0, it)); }
+  if (AIR === 'mix' && PLACE === 'score') { seq = ORDERS.score(); ai.forEach((it, i) => seq.splice(3 + i * 4, 0, it)); }
+  if (AIR === 'mix' && PLACE === 'area') seq = [...techs, ...ai].sort((a, b) => kOf(b) - kOf(a) || byScore(a, b));
+  const lead = AIR === 'mix' ? 0 : nAi; // spiral slots taken by the AI before the wedges start
   const base = (it) => (outer.includes(it) ? lr : (it.tier === 'ai' ? aiR : tR) * kOf(it));
   // Each slot takes ring area in proportion to its disc's area; with equal sizes this is r0 + c * sqrt(n).
   const cum = [0];
@@ -119,18 +122,20 @@ function build(file, o) {
   if (['sector', 'area'].includes(PLACE)) {
     // One wedge per kind (sector) or area (area), sized by how many items it has; inside a wedge, higher
     // score sits closer to the centre.
-    const [keys, keyOf] = PLACE === 'area' ? [AREA_ORDER.filter((a) => a !== 'ai'), areaOf] : [CAT_ORDER, (t) => t.cat];
-    const free = slots.slice(nAi, seq.length).map((s, i) => ({ s, i: i + nAi })).sort((p, q) => p.s.a - q.s.a);
+    const [keys, keyOf] = PLACE === 'area' ? [AREA_ORDER.filter((a) => a !== 'ai' || !lead), areaOf] : [CAT_ORDER, (t) => t.cat];
+    const pool = lead ? techs : [...ai, ...techs];
+    const free = slots.slice(lead, seq.length).map((s, i) => ({ s, i: i + lead })).sort((p, q) => p.s.a - q.s.a);
     const assigned = [];
     let at = 0;
     for (const key of keys) {
-      const group = techs.filter((t) => keyOf(t) === key).sort(byScore);
+      // AI keep their stack order (Claude, Gemini, ChatGPT), the rest go by score.
+      const group = pool.filter((t) => keyOf(t) === key).sort(key === 'ai' ? () => 0 : byScore);
       const wedge = free.slice(at, at + group.length).sort((p, q) => p.s.r0 - q.s.r0);
       wedge.forEach((w, k) => { assigned[w.i] = group[k]; wedgeOf.set(group[k], key); });
       at += group.length;
     }
-    assert.equal(at, techs.length, `${file}: an item has no wedge`);
-    items = [...seq.map((it, n) => (n < nAi ? it : assigned[n])), ...outer];
+    assert.equal(at, pool.length, `${file}: an item has no wedge`);
+    items = [...seq.map((it, n) => (n < lead ? it : assigned[n])), ...outer];
     assert.equal(new Set(items).size, items.length, `${file}: sector lost an item`);
   }
   const place = (s) => items.map((it, n) => ({ it, ...slots[n], r: outer.includes(it) ? lr : base(it) * s }));
