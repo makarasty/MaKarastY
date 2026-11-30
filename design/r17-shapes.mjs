@@ -51,7 +51,9 @@ const contourShape = (runs) => {
 };
 SHAPES.heartc = contourShape([heartSide(0, Math.PI), heartSide(Math.PI, 2 * Math.PI)]);
 SHAPES.starc = contourShape(STAR5.map((v, i) => [v, STAR5[(i + 1) % STAR5.length]]));
-const shape = SHAPES[SHAPE];
+// SHAPE=morph: the icons fly disc -> heart -> star and back (the user: "перелетало с формы на форму").
+const MORPH = ['disc', 'heartc', 'starc'];
+let shape = SHAPES[SHAPE === 'morph' ? MORPH[0] : SHAPE];
 if (!shape) throw new Error(`unknown SHAPE=${SHAPE}`);
 
 // For a contour shape at size S: icons every (2d + gap) along each run, corners included, then Vogel points
@@ -81,7 +83,8 @@ function contourAt(S, d, gap) {
   return { rim, inner };
 }
 
-function build(file, { W, H, labels, gap }) {
+// mode.solve: return the best layout instead of drawing it; mode.at: the layout at that exact disc radius.
+function build(file, { W, H, labels, gap }, mode = {}) {
   const cx = W / 2, cy = H / 2, edge = 3;
   // A disc of radius d sits inside the shape when its centre and 8 points on its rim are inside.
   const fitsShape = (x, y, d, s) => [[0, 0], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4) * d, Math.sin(k * Math.PI / 4) * d])]
@@ -166,9 +169,11 @@ function build(file, { W, H, labels, gap }) {
     const labs = labels ? placeLabels(discs, d, l.outline, l) : [];
     return labs ? { d, discs, labs, outline: l.outline } : null;
   };
+  if (mode.at) return tryD(mode.at);
   let lo = 4, hi = 40, best = null;
   for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2, t = tryD(m); if (t) { lo = m; best = t; } else hi = m; }
   assert(best, `${file}: nothing fits`);
+  if (mode.solve) return best;
   const { d, discs, labs, outline } = best;
   // No two discs touch (the Vogel spacing guarantees it; checked here anyway).
   discs.forEach((p, i) => discs.slice(i + 1).forEach((q) => assert(Math.hypot(p.x - q.x, p.y - q.y) >= 2 * d + gap - 0.01, `${file}: ${p.it.id} touches ${q.it.id}`)));
@@ -196,12 +201,50 @@ function build(file, { W, H, labels, gap }) {
   return `${file} disc r=${r2(d)}`;
 }
 
+// Each shape is laid out on its own, then all three again at the smallest of their disc sizes, so an icon keeps
+// its size in flight. Every icon is drawn once at (0, 0) and moved by its own keyframes; each shape holds HOLD
+// seconds, a flight takes MOVE. Area labels belong to one shape and fade in after it lands, out before it leaves.
+// With reduced motion (or no CSS animation at all) the SVG transform attributes show the disc, still.
+const HOLD = 7, MOVE = 1.5, FADE = 0.4;
+function morph(file, o) {
+  const cx = o.W / 2, cy = o.H / 2;
+  const first = MORPH.map((k) => { shape = SHAPES[k]; return build(file, o, { solve: true }); });
+  const d = Math.min(...first.map((t) => t.d));
+  const at = MORPH.map((k) => { shape = SHAPES[k]; const t = build(file, o, { at: d }); assert(t, `${file}: ${k} does not fit at r=${r2(d)}`); return t; });
+  shape = SHAPES[MORPH[0]];
+  const T = MORPH.length * (HOLD + MOVE), pct = (s) => r2((s / T) * 100);
+  const pos = (k, it) => { const p = at[k].discs.find((q) => q.it === it); return [r2(cx + p.x), r2(cy + p.y)]; };
+  let css = '', body = '';
+  stack.forEach((it, i) => {
+    const P = MORPH.map((_, k) => pos(k, it)), tr = ([x, y]) => `{transform:translate(${x}px,${y}px)}`;
+    css += `@keyframes m${i}{` + MORPH.map((_, k) => `${pct(k * (HOLD + MOVE))}%,${pct(k * (HOLD + MOVE) + HOLD)}%${tr(P[k])}`).join('') + `100%${tr(P[0])}}`;
+    let disc;
+    if (it.tier === 'ai') {
+      const col = iconColor(it, TILE);
+      disc = `<circle r="${r2(d)}" fill="${mix(BG, col, 0.16)}" stroke="${col}" stroke-opacity="0.85" stroke-width="1.5"/>` + icon(it, -d * 0.55, -d * 0.55, r2(d * 1.1), TILE);
+    } else {
+      const sz = r2(d * 1.2);
+      disc = `<circle r="${r2(d)}" fill="${TILE}" stroke="${LINE}"/>` + icon(it, -sz / 2, -sz / 2, sz, TILE);
+    }
+    body += `<g transform="translate(${P[0][0]} ${P[0][1]})" style="animation:m${i} ${T}s ease-in-out infinite"><g${isLegacy(it) ? ' opacity="0.45"' : ''}>${disc}</g></g>`;
+  });
+  MORPH.forEach((_, k) => {
+    if (!at[k].labs.length) return;
+    const on = k * (HOLD + MOVE), off = on + HOLD;
+    css += `@keyframes l${k}{0%{opacity:0}${pct(on)}%{opacity:0}${pct(on + FADE)}%{opacity:1}${pct(off - FADE)}%{opacity:1}${pct(off)}%{opacity:0}100%{opacity:0}}`;
+    body += `<g opacity="${k === 0 ? 1 : 0}" style="animation:l${k} ${T}s linear infinite">` + at[k].labs.map((l) =>
+      text(F.semi, l.title, cx + l.x, cy + l.y + 3.6, 10, { anchor: 'middle', ls: 1.2, fill: l.g.a === 'legacy' ? '#6e7681' : '#9da5ae' })).join('') + '</g>';
+  });
+  out(file, svg(o.W, o.H, body, `<style>${css}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>`));
+  return `${file} disc r=${r2(d)}, cycle ${T}s`;
+}
+const make = SHAPE === 'morph' ? morph : build;
 const res = [
-  build(`variants/${D}/stack.svg`, { W: 840, H: 680, labels: true, gap: 5 }),
-  build(`variants/${D}/stack-m.svg`, { W: 360, H: 360, labels: false, gap: 2.5 }),
+  make(`variants/${D}/stack.svg`, { W: 840, H: 680, labels: true, gap: 5 }),
+  make(`variants/${D}/stack-m.svg`, { W: 360, H: 360, labels: false, gap: 2.5 }),
 ];
 linkCards(D, LINK_STYLES.contacts);
 const line = { disc: 'The more I like a tool, the closer it sits to the middle', heart: 'The more I like a tool, the closer it sits to the heart',
-  star: 'The more I like a tool, the closer it sits to the middle' }[SHAPE];
+  star: 'The more I like a tool, the closer it sits to the middle' }[SHAPE.replace(/c$/, '')] ?? 'The more I like a tool, the closer it sits to the middle';
 out(`variants/${D}.md`, `<!-- ${process.env.NAME ?? SHAPE} -->\n<div align="center">\n  ${pic(`${D}/stack.svg`, stackAlt)}\n  <br>\n  <sub>${line}</sub>\n</div>\n\n<br>\n\n${linkRow(D)}\n`);
 console.log('built', D, '|', res.join(' | '));

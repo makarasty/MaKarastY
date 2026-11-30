@@ -244,7 +244,7 @@ const readme = liveReadme.replaceAll('src="https://raw.githubusercontent.com/mak
 // Round 15 (r15.mjs) after it: the user's picks applied to the two round-14 winners.
 // Round 16 (r16.mjs): what sits in the flower's centre.
 // Round 17 (r17.mjs): no centre, a shape instead.
-const ROUND = ['r16-avatar', 'r17-disc', 'r17-heartc', 'r17-starc'];
+const ROUND = ['r16-avatar', 'r17-disc', 'r17-heartc', 'r17-starc', 'r18-morph'];
 const files = ROUND.map((k) => `${k}.md`).filter((f) => fs.existsSync(new URL(`variants/${f}`, root)));
 const entries = [['v0', 'Сейчас (для сравнения)', readme], ...files.map((f) => {
   const html = fs.readFileSync(new URL(`variants/${f}`, root), 'utf8');

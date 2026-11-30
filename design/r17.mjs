@@ -11,4 +11,6 @@ const shape = (SHAPE, NAME) => run('./r17-shapes.mjs', { SET: 'clean', AIK: 'mix
 shape('disc', 'Круг без центра (крутится, как сейчас)');
 shape('heartc', 'Сердечко из самих иконок, без контура (стоит на месте)');
 shape('starc', 'Звезда из самих иконок, без контура (стоит на месте)');
+// Round 18 (2026-11-30, the user: "Да, собери перелёт"): the three shapes in one picture, the icons flying between them.
+run('./r17-shapes.mjs', { SET: 'clean', AIK: 'mix', CENTER: 'none', SHAPE: 'morph', OUT: 'r18-morph', NAME: 'Перелёт: круг → сердце → звезда, каждая форма 7 секунд' });
 run('./build.mjs', { SET: 'all' });
