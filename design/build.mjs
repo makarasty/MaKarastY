@@ -232,7 +232,9 @@ const liveReadme = (() => {
   try { return execFileSync('git', ['show', 'main:README.md'], { cwd: fileURLToPath(root), encoding: 'utf8' }); }
   catch { return fs.readFileSync(new URL('README.md', root), 'utf8'); }
 })();
-const readme = liveReadme.replaceAll('src="https://raw.githubusercontent.com/makarasty/MaKarastY/main/makarasty.png"', 'src="../makarasty.png"');
+// The review page lives in variants/, so the live README's repo-root paths (profile/..., since 2026-11-30) go up one.
+const readme = liveReadme.replaceAll('src="https://raw.githubusercontent.com/makarasty/MaKarastY/main/makarasty.png"', 'src="../makarasty.png"')
+  .replace(/(src|srcset)="profile\//g, '$1="../profile/');
 // The page shows the current round only; older variants stay in variants/ and in git.
 // r4b/r4c come from r4-hex.mjs / r4-iso.mjs, r4a from r4-solar.mjs; a missing one is skipped.
 // Round 12 comes from r12.mjs (rounds 10-11 are rated and kept in variants/ and git).
@@ -240,7 +242,8 @@ const readme = liveReadme.replaceAll('src="https://raw.githubusercontent.com/mak
 // Round 14 (r14.mjs): r13-b is what won the vote; r14-* use the cleaned stack (my recommendation until
 // the user's picks from the cleanup block are saved to fate-picks.json).
 // Round 15 (r15.mjs) after it: the user's picks applied to the two round-14 winners.
-const ROUND = ['r13-b', 'r15-c', 'r15-d', 'r15-cd'];
+// Round 16 (r16.mjs): what sits in the flower's centre.
+const ROUND = ['r16-avatar', 'r16-site', 'r16-mono', 'r16-seeds', 'r16-small'];
 const files = ROUND.map((k) => `${k}.md`).filter((f) => fs.existsSync(new URL(`variants/${f}`, root)));
 const entries = [['v0', 'Сейчас (для сравнения)', readme], ...files.map((f) => {
   const html = fs.readFileSync(new URL(`variants/${f}`, root), 'utf8');
